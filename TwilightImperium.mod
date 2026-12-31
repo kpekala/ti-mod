@@ -1,4 +1,4 @@
-name="Twilight Imperium Mod"
+name="Twilight Hexes"
 
 path="mod/TwilightImperium"
 

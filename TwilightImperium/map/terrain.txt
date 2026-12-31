@@ -1,0 +1,27 @@
+categories = {
+	pti = {
+		type = pti
+	}
+	ocean = {
+		color = { 255 255 255 }
+		sound_type = sea
+		is_water = yes
+		movement_cost = 1.0
+	}
+	farmlands = {
+		color = { 179 255 64 }
+		type = plains
+		sound_type = plains
+		movement_cost = 1.0
+		local_development_cost = -0.05
+		supply_limit = 10
+	}
+}
+
+terrain = {
+	plains = { type = grasslands color = { 4 } }
+	ocean = { type = ocean color = { 15 } }
+}
+
+tree = {
+}

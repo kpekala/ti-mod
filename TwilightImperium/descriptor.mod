@@ -1,0 +1,11 @@
+name="Twilight Hexes"
+supported_version="1.37.*.*"
+
+replace_path="map"
+replace_path="history"
+replace_path="common/country_tags"
+replace_path="common/countries"
+replace_path="common/ideas"
+replace_path="events"
+replace_path="decisions"
+replace_path="missions"

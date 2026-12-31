@@ -1,0 +1,8 @@
+random_new_world_region = {
+}
+
+galaxy_region = {
+	areas = {
+		galaxy_area
+	}
+}

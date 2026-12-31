@@ -1,0 +1,3 @@
+galaxy_superregion = {
+	galaxy_region
+}
