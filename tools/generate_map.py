@@ -51,6 +51,24 @@ def load_galaxy() -> dict[str, Any]:
         raise ValueError("Province names must be unique.")
     if any(province.get("kind") not in {"land", "space"} for province in provinces):
         raise ValueError("Every province kind must be either 'land' or 'space'.")
+    boundary = data.get("boundary", {})
+    if (
+        boundary.get("id") != max(ids) + 1
+        or not isinstance(boundary.get("name"), str)
+        or not boundary["name"]
+        or not isinstance(boundary.get("color"), list)
+        or len(boundary["color"]) != 3
+        or boundary["color"] == [0, 0, 0]
+        or any(
+            not isinstance(component, int) or not 0 <= component <= 255
+            for component in boundary["color"]
+        )
+    ):
+        raise ValueError(
+            "boundary must define the next province ID, a name, and a non-black RGB color."
+        )
+    if tuple(boundary["color"]) in {province_color(pid) for pid in ids}:
+        raise ValueError("The boundary color must be unique.")
 
     corners = {
         (-radius, 0),
@@ -188,21 +206,24 @@ def write_map_text(data: dict[str, Any], output: Path) -> None:
     provinces = sorted(data["provinces"], key=lambda province: province["id"])
     land = [province for province in provinces if province["kind"] == "land"]
     space = [province for province in provinces if province["kind"] == "space"]
+    boundary = data["boundary"]
+    boundary_id = boundary["id"]
 
     with (map_dir / "definition.csv").open(
         "w", encoding="utf-8", newline=""
     ) as definition_file:
         writer = csv.writer(definition_file, delimiter=";", lineterminator="\n")
-        writer.writerow(("province", "red", "green", "blue", "name", "x"))
+        writer.writerow(("province", "red", "green", "blue", "x", "x"))
         for province in provinces:
             red, green, blue = province_color(province["id"])
             writer.writerow((province["id"], red, green, blue, province["name"], "x"))
+        writer.writerow((boundary_id, *boundary["color"], boundary["name"], "x"))
 
     sea_starts = " ".join(str(province["id"]) for province in space)
     default_map = f"""width = {data["width"]}
 height = {data["height"]}
 
-max_provinces = {max(province["id"] for province in provinces) + 1}
+max_provinces = {boundary_id + 1}
 sea_starts = {{ {sea_starts} }}
 only_used_for_random = {{ }}
 lakes = {{ }}
@@ -210,9 +231,11 @@ force_coastal = {{ }}
 
 definitions = "definition.csv"
 provinces = "provinces.bmp"
+positions = "positions.txt"
 rivers = "rivers.bmp"
 terrain = "terrain.bmp"
 terrain_definition = "terrain.txt"
+heightmap = "heightmap.bmp"
 tree_definition = "trees.bmp"
 continent = "continent.txt"
 climate = "climate.txt"
@@ -220,31 +243,55 @@ region = "region.txt"
 superregion = "superregion.txt"
 area = "area.txt"
 adjacencies = "adjacencies.csv"
-tree = {{ }}
+provincegroup = "provincegroup.txt"
+tree = {{ 3 4 7 10 }}
 """
     write_utf8(map_dir / "default.map", default_map)
 
-    province_ids = " ".join(str(province["id"]) for province in provinces)
-    land_ids = " ".join(str(province["id"]) for province in land)
-    area_text = f"""# Each province belongs to this single galaxy area.
-galaxy_area = {{
-\t{province_ids}
+    land_ids = " ".join(str(province["id"]) for province in land) + f" {boundary_id}"
+    space_ids = " ".join(str(province["id"]) for province in space)
+    area_text = f"""# Keep land and sea provinces in separate areas.
+galaxy_land_area = {{
+\t{land_ids}
+}}
+galaxy_space_area = {{
+\t{space_ids}
 }}
 """
     write_utf8(map_dir / "area.txt", area_text)
     write_utf8(
         map_dir / "region.txt",
         "random_new_world_region = {\n}\n\n"
-        "galaxy_region = {\n\tareas = {\n\t\tgalaxy_area\n\t}\n}\n",
+        "galaxy_region = {\n\tareas = {\n\t\tgalaxy_land_area\n\t}\n}\n"
+        "galaxy_space_region = {\n\tareas = {\n\t\tgalaxy_space_area\n\t}\n}\n",
     )
     write_utf8(
-        map_dir / "superregion.txt", "galaxy_superregion = {\n\tgalaxy_region\n}\n"
+        map_dir / "superregion.txt",
+        "galaxy_superregion = {\n\tgalaxy_region\n}\n"
+        "galaxy_space_superregion = {\n\tgalaxy_space_region\n}\n",
     )
     write_utf8(map_dir / "continent.txt", f"galaxy = {{\n\t{land_ids}\n}}\n")
-    write_utf8(map_dir / "climate.txt", f"mild_winter = {{\n\t{land_ids}\n}}\n")
+    mild_winter_ids = " ".join(str(province["id"]) for province in land)
+    write_utf8(
+        map_dir / "climate.txt",
+        f"mild_winter = {{\n\t{mild_winter_ids}\n}}\n"
+        f"impassable = {{ {boundary_id} }}\n",
+    )
+    write_utf8(map_dir / "provincegroup.txt", "# No custom province groups.\n")
+    localisation_dir = output / "localisation"
+    localisation_dir.mkdir(parents=True, exist_ok=True)
+    with (localisation_dir / "galaxy_l_english.yml").open(
+        "w", encoding="utf-8-sig", newline="\n"
+    ) as localisation_file:
+        localisation_file.write(
+            'l_english:\n'
+            ' galaxy_land_area:0 "Galaxy"\n'
+            ' galaxy_space_area:0 "Galactic Void"\n'
+        )
     write_utf8(
         map_dir / "adjacencies.csv",
         "From;To;Type;Through;start_x;start_y;stop_x;stop_y;Comment\n"
+        "6;19;sea;12;-1;-1;-1;-1;New Terra-Mecatol Rex\n"
         "-1;-1;;-1;-1;-1;-1;-1;-1;\n",
     )
     write_utf8(
@@ -267,6 +314,36 @@ galaxy_area = {{
 \t\tlocal_development_cost = -0.05
 \t\tsupply_limit = 10
 \t}
+\tforest = {
+\t\tcolor = { 18 74 9 }
+\t\ttype = forest
+\t\tsound_type = forest
+\t\tmovement_cost = 1.25
+\t}
+\twoods = {
+\t\tcolor = { 41 155 22 }
+\t\ttype = forest
+\t\tsound_type = forest
+\t\tmovement_cost = 1.10
+\t}
+\tgrasslands = {
+\t\tcolor = { 90 235 27 }
+\t\ttype = plains
+\t\tsound_type = plains
+\t\tmovement_cost = 1.0
+\t}
+\tjungle = {
+\t\tcolor = { 98 163 18 }
+\t\ttype = jungle
+\t\tsound_type = jungle
+\t\tmovement_cost = 1.5
+\t}
+\tdesert = {
+\t\tcolor = { 242 242 111 }
+\t\ttype = desert
+\t\tsound_type = desert
+\t\tmovement_cost = 1.05
+\t}
 }
 
 terrain = {
@@ -275,6 +352,11 @@ terrain = {
 }
 
 tree = {
+\tforest = { terrain = forest color = { 3 4 6 7 19 20 } }
+\twoods = { terrain = woods color = { 2 5 8 18 } }
+\tjungle = { terrain = jungle color = { 13 14 15 } }
+\tpalms = { terrain = desert color = { 12 } }
+\tsavana = { terrain = grasslands color = { 27 28 29 30 } }
 }
 """,
     )
@@ -298,6 +380,17 @@ tree = {
         positions.append("\trotation={\n\t\t" + " ".join(["0.000"] * 7) + "\n\t}")
         positions.append("\theight={\n\t\t" + " ".join(["0.000"] * 7) + "\n\t}")
         positions.append("}")
+    positions.extend(
+        [
+            f'#{boundary["name"]}\n{boundary_id}={{',
+            "\tposition={\n\t\t"
+            + " ".join(["32.000"] * 14)
+            + "\n\t}",
+            "\trotation={\n\t\t" + " ".join(["0.000"] * 7) + "\n\t}",
+            "\theight={\n\t\t" + " ".join(["0.000"] * 7) + "\n\t}",
+            "}",
+        ]
+    )
     write_utf8(map_dir / "positions.txt", "\n".join(positions) + "\n")
 
     for province in land:
@@ -315,6 +408,10 @@ tree = {
         )
         history_path = history_dir / f'{province["id"]}-{province["name"]}.txt'
         write_utf8(history_path, history)
+    write_utf8(
+        history_dir / f'{boundary_id}-{boundary["name"]}.txt',
+        "# Impassable map boundary.\n",
+    )
 
 
 def write_bitmaps(data: dict[str, Any], vanilla_map: Path, output: Path) -> None:
@@ -322,7 +419,7 @@ def write_bitmaps(data: dict[str, Any], vanilla_map: Path, output: Path) -> None
     map_dir.mkdir(parents=True, exist_ok=True)
     size = (data["width"], data["height"])
     tile_radius = data["tile_radius"]
-    province_image = Image.new("RGB", size, (0, 0, 0))
+    province_image = Image.new("RGB", size, tuple(data["boundary"]["color"]))
     province_draw = ImageDraw.Draw(province_image)
 
     for province in sorted(data["provinces"], key=lambda item: item["id"]):
@@ -334,7 +431,7 @@ def write_bitmaps(data: dict[str, Any], vanilla_map: Path, output: Path) -> None
 
     province_image.save(map_dir / "provinces.bmp", format="BMP")
 
-    terrain = indexed_image(size, 15, read_palette(vanilla_map, "terrain.bmp"))
+    terrain = indexed_image(size, 4, read_palette(vanilla_map, "terrain.bmp"))
     terrain_draw = ImageDraw.Draw(terrain)
     with Image.open(vanilla_map / "heightmap.bmp") as vanilla_heightmap:
         if vanilla_heightmap.mode != "L":
@@ -342,7 +439,7 @@ def write_bitmaps(data: dict[str, Any], vanilla_map: Path, output: Path) -> None
                 "Expected vanilla heightmap.bmp to be an 8-bit grayscale bitmap; "
                 f"found mode {vanilla_heightmap.mode}."
             )
-    heightmap = Image.new("L", size, 0)
+    heightmap = Image.new("L", size, 128)
     heightmap_draw = ImageDraw.Draw(heightmap)
 
     for province in sorted(data["provinces"], key=lambda item: item["id"]):
@@ -360,8 +457,25 @@ def write_bitmaps(data: dict[str, Any], vanilla_map: Path, output: Path) -> None
     rivers = indexed_image(size, 0, read_palette(vanilla_map, "rivers.bmp"))
     rivers.save(map_dir / "rivers.bmp", format="BMP")
 
-    tree_size = (data["width"] // 8, data["height"] // 8)
+    with Image.open(vanilla_map / "provinces.bmp") as vanilla_provinces:
+        if vanilla_provinces.mode != "RGB":
+            raise ValueError(
+                "Expected vanilla provinces.bmp to be a 24-bit RGB bitmap; "
+                f"found mode {vanilla_provinces.mode}."
+            )
+        with Image.open(vanilla_map / "trees.bmp") as vanilla_trees:
+            if vanilla_trees.mode != "P":
+                raise ValueError(
+                    "Expected vanilla trees.bmp to be an 8-bit indexed bitmap; "
+                    f"found mode {vanilla_trees.mode}."
+                )
+            tree_size = (
+                round(data["width"] * vanilla_trees.width / vanilla_provinces.width),
+                round(data["height"] * vanilla_trees.height / vanilla_provinces.height),
+            )
     trees = indexed_image(tree_size, 0, read_palette(vanilla_map, "trees.bmp"))
+    for x, tree_type in enumerate((3, 4, 7, 10, 2, 13, 12, 27)):
+        trees.putpixel((x, 0), tree_type)
     trees.save(map_dir / "trees.bmp", format="BMP")
 
     with Image.open(vanilla_map / "world_normal.bmp") as vanilla_normal:

@@ -1,4 +1,4 @@
-province;red;green;blue;name;x
+province;red;green;blue;x;x
 1;79;121;163;Jord;x
 2;126;210;102;Open Space 01;x
 3;173;107;41;Open Space 02;x
@@ -36,3 +36,4 @@ province;red;green;blue;name;x
 35;141;75;201;Archon Tau;x
 36;188;164;140;Nar;x
 37;43;61;79;Jol;x
+38;1;1;1;Impassable Boundary;x

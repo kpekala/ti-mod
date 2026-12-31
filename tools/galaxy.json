@@ -3,6 +3,11 @@
   "width": 2048,
   "height": 2048,
   "tile_radius": 158,
+  "boundary": {
+    "id": 38,
+    "name": "Impassable Boundary",
+    "color": [1, 1, 1]
+  },
   "provinces": [
     {"id": 1, "q": 0, "r": -3, "name": "Jord", "kind": "land", "system": "Sol"},
     {"id": 2, "q": 1, "r": -3, "name": "Open Space 01", "kind": "space"},

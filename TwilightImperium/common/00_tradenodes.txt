@@ -1,0 +1,1 @@
+# Trade-node definitions are in common/tradenodes/00_tradenodes.txt.

@@ -16,6 +16,36 @@ categories = {
 		local_development_cost = -0.05
 		supply_limit = 10
 	}
+	forest = {
+		color = { 18 74 9 }
+		type = forest
+		sound_type = forest
+		movement_cost = 1.25
+	}
+	woods = {
+		color = { 41 155 22 }
+		type = forest
+		sound_type = forest
+		movement_cost = 1.10
+	}
+	grasslands = {
+		color = { 90 235 27 }
+		type = plains
+		sound_type = plains
+		movement_cost = 1.0
+	}
+	jungle = {
+		color = { 98 163 18 }
+		type = jungle
+		sound_type = jungle
+		movement_cost = 1.5
+	}
+	desert = {
+		color = { 242 242 111 }
+		type = desert
+		sound_type = desert
+		movement_cost = 1.05
+	}
 }
 
 terrain = {
@@ -24,4 +54,9 @@ terrain = {
 }
 
 tree = {
+	forest = { terrain = forest color = { 3 4 6 7 19 20 } }
+	woods = { terrain = woods color = { 2 5 8 18 } }
+	jungle = { terrain = jungle color = { 13 14 15 } }
+	palms = { terrain = desert color = { 12 } }
+	savana = { terrain = grasslands color = { 27 28 29 30 } }
 }

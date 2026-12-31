@@ -3,6 +3,11 @@ random_new_world_region = {
 
 galaxy_region = {
 	areas = {
-		galaxy_area
+		galaxy_land_area
+	}
+}
+galaxy_space_region = {
+	areas = {
+		galaxy_space_area
 	}
 }
