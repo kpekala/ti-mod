@@ -7,6 +7,7 @@ import argparse
 import csv
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,98 @@ def load_galaxy() -> dict[str, Any]:
         )
     if tuple(boundary["color"]) in {province_color(pid) for pid in ids}:
         raise ValueError("The boundary color must be unique.")
+
+    countries = data.get("countries", [])
+    tags = [country.get("tag") for country in countries]
+    if not countries or len(set(tags)) != len(tags):
+        raise ValueError("countries must define unique country tags.")
+    country_by_tag = {country["tag"]: country for country in countries}
+    for country in countries:
+        if (
+            not isinstance(country.get("tag"), str)
+            or not re.fullmatch(r"[A-Z0-9]{3}", country["tag"])
+            or not isinstance(country.get("name"), str)
+            or not country["name"]
+            or not isinstance(country.get("adjective"), str)
+            or not country["adjective"]
+            or not isinstance(country.get("culture"), str)
+            or not re.fullmatch(r"[a-z0-9_]+", country["culture"])
+            or not isinstance(country.get("capital"), int)
+            or not isinstance(country.get("ruler"), str)
+            or not isinstance(country.get("dynasty"), str)
+            or not isinstance(country.get("color"), list)
+            or len(country["color"]) != 3
+            or not isinstance(country.get("revolutionary_color"), list)
+            or len(country["revolutionary_color"]) != 3
+            or any(
+                not isinstance(value, int) or not 0 <= value <= 255
+                for value in country["color"] + country["revolutionary_color"]
+            )
+        ):
+            raise ValueError(f"Invalid country definition: {country!r}")
+
+    if len({tuple(country["color"]) for country in countries}) != len(countries):
+        raise ValueError("Country colors must be unique.")
+    province_by_id = {province["id"]: province for province in provinces}
+    faction_development: dict[str, int] = {}
+    for province in provinces:
+        if province["kind"] == "space":
+            if any(key in province for key in ("owner", "culture", "development")):
+                raise ValueError(
+                    f"Space province {province['id']} cannot have land history data."
+                )
+            continue
+        development = province.get("development")
+        culture = province.get("culture")
+        owner = province.get("owner")
+        if (
+            not isinstance(development, list)
+            or len(development) != 3
+            or any(not isinstance(value, int) or value < 1 for value in development)
+            or not isinstance(culture, str)
+            or not re.fullmatch(r"[a-z0-9_]+", culture)
+        ):
+            raise ValueError(
+                f"Land province {province['id']} needs culture and three positive development values."
+            )
+        if owner is not None:
+            if owner not in country_by_tag:
+                raise ValueError(
+                    f"Province {province['id']} has unknown owner tag {owner!r}."
+                )
+            country = country_by_tag[owner]
+            if country["culture"] != culture:
+                raise ValueError(
+                    f"Province {province['id']} culture does not match {owner}."
+                )
+            faction_development[owner] = faction_development.get(owner, 0) + sum(
+                development
+            )
+    for country in countries:
+        capital = province_by_id.get(country["capital"])
+        if capital is None or capital.get("owner") != country["tag"]:
+            raise ValueError(
+                f"Country {country['tag']} capital must be one of its owned provinces."
+            )
+        if country.get("faction") and not country.get("home_system"):
+            raise ValueError(f"Faction {country['tag']} must define its home system.")
+        if country.get("faction") and not any(
+            province.get("owner") == country["tag"]
+            and province.get("system") == country["home_system"]
+            for province in provinces
+        ):
+            raise ValueError(
+                f"Faction {country['tag']} must own its configured home system."
+            )
+    faction_totals = {
+        tag: faction_development.get(tag, 0)
+        for tag, country in country_by_tag.items()
+        if country.get("faction")
+    }
+    if len(faction_totals) != 6 or len(set(faction_totals.values())) != 1:
+        raise ValueError(
+            f"The six factions must have equal starting development: {faction_totals}"
+        )
 
     corners = {
         (-radius, 0),
@@ -196,6 +289,22 @@ def indexed_image(
 def write_utf8(path: Path, content: str) -> None:
     with path.open("w", encoding="utf-8", newline="\n") as output_file:
         output_file.write(content)
+
+
+def validate_country_tags(data: dict[str, Any], vanilla_common: Path) -> None:
+    vanilla_tag_dir = vanilla_common / "country_tags"
+    vanilla_tags: set[str] = set()
+    for path in vanilla_tag_dir.rglob("*.txt"):
+        vanilla_tags.update(
+            re.findall(r"(?m)^\s*([A-Z0-9]{3})\s*=", path.read_text(encoding="latin-1"))
+        )
+    collisions = sorted(
+        country["tag"]
+        for country in data["countries"]
+        if country["tag"] in vanilla_tags
+    )
+    if collisions:
+        raise ValueError(f"Country tags collide with vanilla EU4 tags: {collisions}")
 
 
 def write_map_text(data: dict[str, Any], output: Path) -> None:
@@ -394,24 +503,119 @@ tree = {
     write_utf8(map_dir / "positions.txt", "\n".join(positions) + "\n")
 
     for province in land:
-        if province["name"] == "Mecatol Rex":
-            development = (5, 5, 5)
-        else:
-            development = (1, 1, 1)
-        tax, production, manpower = development
-        history = (
-            f"base_tax = {tax}\n"
-            f"base_production = {production}\n"
-            f"base_manpower = {manpower}\n"
-            "trade_goods = grain\n"
-            "is_city = yes\n"
-        )
+        tax, production, manpower = province["development"]
+        history_lines = [
+            f"base_tax = {tax}",
+            f"base_production = {production}",
+            f"base_manpower = {manpower}",
+            "trade_goods = grain",
+            "is_city = yes",
+            f"culture = {province['culture']}",
+            "religion = catholic",
+        ]
+        owner = province.get("owner")
+        if owner:
+            history_lines.extend(
+                (f"add_core = {owner}", f"owner = {owner}", f"controller = {owner}")
+            )
+        history = "\n".join(history_lines) + "\n"
         history_path = history_dir / f'{province["id"]}-{province["name"]}.txt'
         write_utf8(history_path, history)
     write_utf8(
         history_dir / f'{boundary_id}-{boundary["name"]}.txt',
         "# Impassable map boundary.\n",
     )
+
+
+def write_country_files(data: dict[str, Any], output: Path) -> None:
+    common_dir = output / "common"
+    tag_dir = common_dir / "country_tags"
+    country_dir = common_dir / "countries"
+    culture_dir = common_dir / "cultures"
+    history_dir = output / "history" / "countries"
+    for directory in (tag_dir, country_dir, culture_dir, history_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+
+    tags: list[str] = []
+    for country in data["countries"]:
+        tag = country["tag"]
+        tags.append(f'{tag} = "countries/{tag}.txt"')
+        color = " ".join(str(value) for value in country["color"])
+        revolutionary_color = " ".join(
+            str(value) for value in country["revolutionary_color"]
+        )
+        write_utf8(
+            country_dir / f"{tag}.txt",
+            "graphical_culture = westerngfx\n"
+            f"color = {{ {color} }}\n"
+            f"revolutionary_colors = {{ {revolutionary_color} }}\n",
+        )
+        country_history = (
+            "government = monarchy\n"
+            "technology_group = western\n"
+            f"primary_culture = {country['culture']}\n"
+            "religion = catholic\n"
+            f"capital = {country['capital']}\n"
+            "1444.11.11 = {\n"
+            "\tmonarch = {\n"
+            f"\t\tname = \"{country['ruler']}\"\n"
+            f"\t\tdynasty = \"{country['dynasty']}\"\n"
+            "\t\tbirth_date = 1400.1.1\n"
+            "\t\tadm = 3\n"
+            "\t\tdip = 3\n"
+            "\t\tmil = 3\n"
+            "\t}\n"
+            "}\n"
+        )
+        write_utf8(
+            history_dir / f"{tag} - {country['name']}.txt", country_history
+        )
+    write_utf8(tag_dir / "twilight_hexes.txt", "\n".join(tags) + "\n")
+
+    cultures: dict[str, list[dict[str, Any]]] = {}
+    for country in data["countries"]:
+        cultures.setdefault(country["culture"], []).append(country)
+    culture_lines = ["galactic = {", "\tgraphical_culture = westerngfx"]
+    for culture, culture_countries in sorted(cultures.items()):
+        names = sorted(
+            {country["ruler"].split()[0] for country in culture_countries}
+        )
+        dynasties = sorted({country["dynasty"] for country in culture_countries})
+        culture_lines.append(f"\t{culture} = {{")
+        primary_tag = next(
+            (
+                country["tag"]
+                for country in culture_countries
+                if country.get("faction")
+            ),
+            None,
+        )
+        if primary_tag:
+            culture_lines.append(f"\t\tprimary = {primary_tag}")
+        culture_lines.extend(
+            (
+                f"\t\tmale_names = {{ {' '.join(names)} }}",
+                f"\t\tfemale_names = {{ {' '.join(names)} }}",
+                f"\t\tdynasty_names = {{ {' '.join(dynasties)} }}",
+                "\t}",
+            )
+        )
+    culture_lines.append("}")
+    write_utf8(culture_dir / "twilight_hexes.txt", "\n".join(culture_lines) + "\n")
+
+    localization_dir = output / "localisation"
+    localization_dir.mkdir(parents=True, exist_ok=True)
+    with (localization_dir / "countries_l_english.yml").open(
+        "w", encoding="utf-8-sig", newline="\n"
+    ) as localization_file:
+        localization_file.write("l_english:\n")
+        for country in data["countries"]:
+            localization_file.write(
+                f" {country['tag']}:0 \"{country['name']}\"\n"
+                f" {country['tag']}_ADJ:0 \"{country['adjective']}\"\n"
+            )
+        for culture in sorted(cultures):
+            localization_file.write(f" {culture}:0 \"{culture.replace('_', ' ').title()}\"\n")
 
 
 def write_bitmaps(data: dict[str, Any], vanilla_map: Path, output: Path) -> None:
@@ -516,8 +720,10 @@ def main() -> None:
             raise FileNotFoundError(f"Vanilla map reference not found: {vanilla_map / filename}")
 
     data = load_galaxy()
+    validate_country_tags(data, args.eu4_path / "common")
     output = args.output.resolve()
     write_map_text(data, output)
+    write_country_files(data, output)
     write_bitmaps(data, vanilla_map, output)
     print(f"Generated {len(data['provinces'])} provinces in {output}")
 

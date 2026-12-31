@@ -1,0 +1,15 @@
+government = monarchy
+technology_group = western
+primary_culture = xxcha
+religion = catholic
+capital = 34
+1444.11.11 = {
+	monarch = {
+		name = "Tali Ren"
+		dynasty = "Ren"
+		birth_date = 1400.1.1
+		adm = 3
+		dip = 3
+		mil = 3
+	}
+}

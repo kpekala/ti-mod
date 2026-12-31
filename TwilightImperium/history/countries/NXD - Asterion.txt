@@ -1,0 +1,15 @@
+government = monarchy
+technology_group = western
+primary_culture = frontier
+religion = catholic
+capital = 27
+1444.11.11 = {
+	monarch = {
+		name = "Tovan Rell"
+		dynasty = "Rell"
+		birth_date = 1400.1.1
+		adm = 3
+		dip = 3
+		mil = 3
+	}
+}

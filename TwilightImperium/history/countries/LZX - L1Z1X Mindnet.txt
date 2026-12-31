@@ -1,0 +1,15 @@
+government = monarchy
+technology_group = western
+primary_culture = mindnet
+religion = catholic
+capital = 16
+1444.11.11 = {
+	monarch = {
+		name = "Zor Rahn"
+		dynasty = "Rahn"
+		birth_date = 1400.1.1
+		adm = 3
+		dip = 3
+		mil = 3
+	}
+}

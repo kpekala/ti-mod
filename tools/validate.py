@@ -202,6 +202,103 @@ def validate() -> None:
     if missing_history:
         fail(f"Land provinces missing history: {sorted(missing_history)}")
 
+    countries = data["countries"]
+    tag_file = MOD / "common" / "country_tags" / "twilight_hexes.txt"
+    tag_definitions = {
+        tag: path
+        for tag, path in re.findall(
+            r'(?m)^\s*([A-Z0-9]{3})\s*=\s*"([^"]+)"',
+            tag_file.read_text(encoding="utf-8"),
+        )
+    }
+    expected_tags = {country["tag"] for country in countries}
+    if set(tag_definitions) != expected_tags:
+        fail(
+            "Country tag definitions do not match galaxy.json: "
+            f"missing={sorted(expected_tags - set(tag_definitions))}, "
+            f"extra={sorted(set(tag_definitions) - expected_tags)}"
+        )
+    country_history_dir = MOD / "history" / "countries"
+    owned_development: dict[str, int] = {}
+    owned_provinces: dict[str, list[dict[str, object]]] = {
+        country["tag"]: [] for country in countries
+    }
+    for province in data["provinces"]:
+        owner = province.get("owner")
+        if owner:
+            owned_provinces[owner].append(province)
+    for country in countries:
+        tag = country["tag"]
+        country_file = MOD / "common" / tag_definitions[tag]
+        if not country_file.is_file():
+            fail(f"Country {tag} references a missing country file.")
+        country_history = country_history_dir / f'{tag} - {country["name"]}.txt'
+        if not country_history.is_file():
+            fail(f"Country {tag} is missing its 1444 history.")
+        country_history_text = country_history.read_text(encoding="utf-8")
+        capital = re.search(r"(?m)^\s*capital\s*=\s*(\d+)", country_history_text)
+        if (
+            not capital
+            or int(capital[1]) != country["capital"]
+            or f"primary_culture = {country['culture']}" not in country_history_text
+            or "government = monarchy" not in country_history_text
+            or "religion = catholic" not in country_history_text
+            or "1444.11.11 = {" not in country_history_text
+        ):
+            fail(f"Country {tag} has incomplete start history.")
+        capital_province = next(
+            (
+                province
+                for province in owned_provinces[tag]
+                if province["id"] == country["capital"]
+            ),
+            None,
+        )
+        if capital_province is None:
+            fail(f"Country {tag} does not own its configured capital.")
+        for province in owned_provinces[tag]:
+            history_path = next(
+                history_dir.glob(f'{province["id"]}-*.txt'), None
+            )
+            if history_path is None:
+                fail(f"Owned province {province['id']} has no history file.")
+            province_history = history_path.read_text(encoding="utf-8")
+            if (
+                f"owner = {tag}" not in province_history
+                or f"add_core = {tag}" not in province_history
+                or f"culture = {country['culture']}" not in province_history
+            ):
+                fail(
+                    f"Owned province {province['id']} lacks owner, core, or culture data."
+                )
+            development = province["development"]
+            expected_development = (
+                f"base_tax = {development[0]}",
+                f"base_production = {development[1]}",
+                f"base_manpower = {development[2]}",
+            )
+            if not all(line in province_history for line in expected_development):
+                fail(f"Province {province['id']} development is out of sync.")
+            owned_development[tag] = owned_development.get(tag, 0) + sum(
+                development
+            )
+        if not country.get("faction") and len(owned_provinces[tag]) != 1:
+            fail(f"Neutral minor {tag} must own exactly one province.")
+    faction_totals = {
+        country["tag"]: owned_development.get(country["tag"], 0)
+        for country in countries
+        if country.get("faction")
+    }
+    if len(faction_totals) != 6 or len(set(faction_totals.values())) != 1:
+        fail(f"Faction starting development must be equal: {faction_totals}")
+    culture_file = MOD / "common" / "cultures" / "twilight_hexes.txt"
+    if not culture_file.is_file():
+        fail("Custom faction cultures are missing.")
+    culture_text = culture_file.read_text(encoding="utf-8")
+    for culture in {country["culture"] for country in countries}:
+        if not re.search(rf"(?m)^\s*{re.escape(culture)}\s*=\s*\{{", culture_text):
+            fail(f"Culture {culture} is missing from the custom culture group.")
+
     area_text = (map_dir / "area.txt").read_text(encoding="utf-8")
     area_text = re.sub(r"#.*", "", area_text)
     area_membership: dict[int, list[str]] = {}
@@ -257,6 +354,17 @@ def validate() -> None:
         fail(
             "Missing English area localization keys: "
             f"{sorted(missing_area_localization)}"
+        )
+    required_country_keys = {
+        key
+        for country in countries
+        for key in (country["tag"], f'{country["tag"]}_ADJ', country["culture"])
+    }
+    missing_country_localization = required_country_keys - localization_keys
+    if missing_country_localization:
+        fail(
+            "Missing English country/culture localization keys: "
+            f"{sorted(missing_country_localization)}"
         )
 
     idea_dir = MOD / "common" / "ideas"

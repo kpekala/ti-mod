@@ -1,0 +1,15 @@
+government = monarchy
+technology_group = western
+primary_culture = jolnari
+religion = catholic
+capital = 37
+1444.11.11 = {
+	monarch = {
+		name = "Ilyx Nara"
+		dynasty = "Nara"
+		birth_date = 1400.1.1
+		adm = 3
+		dip = 3
+		mil = 3
+	}
+}

@@ -1,0 +1,3 @@
+graphical_culture = westerngfx
+color = { 55 155 175 }
+revolutionary_colors = { 20 85 115 }

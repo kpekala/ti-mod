@@ -1,5 +1,10 @@
-base_tax = 1
-base_production = 1
-base_manpower = 1
+base_tax = 3
+base_production = 3
+base_manpower = 3
 trade_goods = grain
 is_city = yes
+culture = solari
+religion = catholic
+add_core = FDS
+owner = FDS
+controller = FDS

@@ -1,0 +1,44 @@
+galactic = {
+	graphical_culture = westerngfx
+	frontier = {
+		male_names = { Lena Mira Oren Tovan }
+		female_names = { Lena Mira Oren Tovan }
+		dynasty_names = { Marr Rell Solen Vale }
+	}
+	hacani = {
+		primary = HAC
+		male_names = { Sahir }
+		female_names = { Sahir }
+		dynasty_names = { Kahal }
+	}
+	jolnari = {
+		primary = UJN
+		male_names = { Ilyx }
+		female_names = { Ilyx }
+		dynasty_names = { Nara }
+	}
+	letnevi = {
+		primary = LET
+		male_names = { Kethra }
+		female_names = { Kethra }
+		dynasty_names = { Vorn }
+	}
+	mindnet = {
+		primary = LZX
+		male_names = { Zor }
+		female_names = { Zor }
+		dynasty_names = { Rahn }
+	}
+	solari = {
+		primary = FDS
+		male_names = { Asha }
+		female_names = { Asha }
+		dynasty_names = { Venn }
+	}
+	xxcha = {
+		primary = XXC
+		male_names = { Tali }
+		female_names = { Tali }
+		dynasty_names = { Ren }
+	}
+}
